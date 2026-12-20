@@ -31,6 +31,11 @@ def register_message_listener(client: Client):
     set_messenger_client(client)
 
     async def _handle_event(*args, **kwargs):
+        print(
+    f"[Messenger][DEBUG] Callback fired. "
+    f"Args: {[type(arg).__name__ for arg in args]}, "
+    f"Kwargs: {list(kwargs.keys())}"
+)
         message = _extract_message(args, kwargs)
         if message is None:
             return
