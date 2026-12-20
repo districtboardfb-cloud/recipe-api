@@ -1,45 +1,28 @@
 from fbchat_muqit import Client, EventType, Message
 from messenger_adapter import handle_incoming_message
 from messenger_config import (
-    COOKIES_FILE_PATH,
     LOG_LEVEL,
     RESTRICT_TO_TARGET_GROUP,
+    RUNTIME_COOKIES_FILE_PATH,
     TARGET_GROUP_ID,
 )
 from messenger_sender import send_message, set_messenger_client
 
-
 def create_messenger_client() -> Client:
-    """Instantiate the fbchat-muqit Client using the configured cookies file path."""
+    """Instantiate the fbchat-muqit Client using the writable runtime cookies file."""
     client = Client(
-        cookies_file_path=COOKIES_FILE_PATH,
+        cookies_file_path=RUNTIME_COOKIES_FILE_PATH,
         log_level=LOG_LEVEL,
     )
     register_message_listener(client)
     return client
 
-
-def _extract_message(args, kwargs):
-    for candidate in list(args) + list(kwargs.values()):
-        if all(hasattr(candidate, f) for f in ("text", "sender_id", "thread_id")):
-            return candidate
-    return None
-
-
 def register_message_listener(client: Client):
     """Register the incoming group-message listener on the Client."""
     set_messenger_client(client)
 
-    async def _handle_event(*args, **kwargs):
-        print(
-    f"[Messenger][DEBUG] Callback fired. "
-    f"Args: {[type(arg).__name__ for arg in args]}, "
-    f"Kwargs: {list(kwargs.keys())}"
-)
-        message = _extract_message(args, kwargs)
-        if message is None:
-            return
-
+    @client.event(EventType.MESSAGE)
+    async def on_message(message: Message):
         bot_uid = str(getattr(client, "uid", "") or "")
         sender_id = str(getattr(message, "sender_id", "") or "")
         thread_id = str(getattr(message, "thread_id", "") or "")
@@ -59,17 +42,11 @@ def register_message_listener(client: Client):
             return
 
         if text.startswith("!"):
-            msg_id = getattr(message, "id", None) or getattr(message, "mid", None)
-            print(f"[Messenger][CMD] thread={thread_id} user={sender_id} id={msg_id} raw_text={text!r}")
+            print(f"[Messenger][CMD] thread={thread_id} user={sender_id} id={message.id} raw_text={text!r}")
 
         try:
             await handle_incoming_message(message, send_message)
         except Exception as exc:
             print(f"[Messenger] Error handling message in {thread_id}: {type(exc).__name__}: {exc}")
 
-    try:
-        client.event(EventType.MESSAGE)(_handle_event)
-    except TypeError:
-        client.event(_handle_event)
-
-    return _handle_event
+    return on_message

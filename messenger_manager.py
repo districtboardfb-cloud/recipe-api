@@ -1,5 +1,6 @@
 import asyncio
 import inspect
+import shutil
 import threading
 from pathlib import Path
 from typing import Optional
@@ -10,9 +11,20 @@ from messenger_config import (
     COOKIES_FILE_PATH,
     RECONNECT_INITIAL_DELAY,
     RECONNECT_MAX_DELAY,
+    RUNTIME_COOKIES_FILE_PATH,
 )
 from messenger_sender import clear_messenger_client, set_messenger_loop
 
+AUTH_ERROR_MARKERS = (
+    "1357001",
+    "not logged in",
+    "please authenticate",
+    "checkpoint",
+)
+
+def _is_auth_failure(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(marker in msg for marker in AUTH_ERROR_MARKERS)
 
 class MessengerManager:
     def __init__(self):
@@ -22,13 +34,24 @@ class MessengerManager:
         self._stop_event: Optional[asyncio.Event] = None
         self._stopping = threading.Event()
 
+    def _prepare_runtime_cookies(self) -> bool:
+        """Copy source cookies file to a writable runtime path without inspecting contents."""
+        source = Path(COOKIES_FILE_PATH)
+        if not source.is_file():
+            print(f"[Messenger] Cookies file not found at {COOKIES_FILE_PATH}. Listener not started.")
+            return False
+
+        target = Path(RUNTIME_COOKIES_FILE_PATH)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        return True
+
     async def start(self):
         """Start the Messenger listener in a dedicated SelectorEventLoop thread."""
         if self._thread and self._thread.is_alive():
             return
 
-        if not Path(COOKIES_FILE_PATH).is_file():
-            print(f"[Messenger] Cookies file not found at {COOKIES_FILE_PATH}. Listener not started.")
+        if not self._prepare_runtime_cookies():
             return
 
         self._stopping.clear()
@@ -87,7 +110,7 @@ class MessengerManager:
         print("[Messenger] Listener stopped cleanly.")
 
     async def _run_supervisor(self):
-        """Run the client and reconnect with exponential backoff if disconnected."""
+        """Run the client and reconnect with exponential backoff on transient drops only."""
         delay = RECONNECT_INITIAL_DELAY
 
         while not self._stopping.is_set():
@@ -100,6 +123,14 @@ class MessengerManager:
                 break
             except Exception as exc:
                 print(f"[Messenger] Connection error ({type(exc).__name__}): {exc}")
+                if _is_auth_failure(exc):
+                    print(
+                        "[Messenger] Authentication invalidated by Facebook (1357001). "
+                        "Auto-reconnect halted to protect the account. "
+                        "Approve any security alert on the bot account, export fresh cookies, "
+                        "and update your Render Secret File before redeploying."
+                    )
+                    break
             finally:
                 await self._shutdown_client()
 
@@ -141,6 +172,5 @@ class MessengerManager:
                 except Exception:
                     pass
                 break
-
 
 messenger_manager = MessengerManager()
