@@ -1,4 +1,3 @@
-
 import asyncio
 
 from recipe_generator import generate_recipe
@@ -10,42 +9,52 @@ from db import (
     fail_recipe_request
 )
 
-# Stores prompt message IDs.
-pending_recipe_prompts = {}
+# ==========================================
+# MESSAGES
+# ==========================================
 
 HELP_MESSAGE = """Did you want to request a recipe?
 
-Type !recipe to start a recipe request.
+If so, follow the instructions below:
 
-You can also use:
-!request_recipe chocolate cake
-!request_recipe steamed dumplings"""
+1. Focus on your message bar
+2. Type !request_recipe [desired-recipe]
+3. Hit enter or press the send button
+4. Wait for a message "Working on it..."
+5. After 15-20 seconds, you should receive your recipe here! You can copy it and paste it somewhere.
 
+This is an example of a recipe request:
 
-PROMPT_MESSAGE = """🍳 What recipe would you like?
+"!request_recipe chocolate cake", "!request_recipe steamed dumplings" etc."""
 
-Please REPLY directly to this message with your desired recipe.
-
-Example: chocolate cake"""
-
+PROMPT_MESSAGE = """You may type your recipe now without syntax. Example: 'chocolate cake', 'steamed dumplings' etc."""
 
 INVALID_MESSAGE = "Invalid syntax... Please try again!"
 
-
 GEMINI_UNAVAILABLE_MESSAGE = """⚠️ Sorry! Gemini is currently unavailable right now.
 
-Please try your request again in a few minutes."""
+This may be due to high server demand or a temporary connection issue.
 
+Please try your request again in a few minutes.
+
+Thank you for your patience!"""
 
 DATABASE_ERROR_MESSAGE = """⚠️ Sorry! The recipe service is temporarily unavailable.
 
 Please try again in a few minutes."""
 
+# ==========================================
+# COMMAND RECOGNITION
+# ==========================================
 
 def handle_command(message):
-    message = message.strip()
+
+    message = message.rstrip("\r\n")
 
     if not message:
+        return None
+
+    if not message.startswith("!"):
         return None
 
     if message == "!request_recipe":
@@ -54,112 +63,126 @@ def handle_command(message):
     if message == "!recipe":
         return {"type": "prompt"}
 
-    if message.startswith("!request_recipe "):
-        request = message[len("!request_recipe "):].strip()
+    if message.startswith("!request_recipe"):
 
-        if request:
-            return {"type": "generate", "request": request}
+        remaining = message[len("!request_recipe"):]
 
-        return {"type": "prompt"}
+        if remaining and remaining.isspace():
+            return {"type": "prompt"}
 
-    if message.startswith("!"):
-        return {"type": "invalid"}
+        if remaining.startswith(" "):
 
-    return None
+            request = remaining.strip()
 
+            if request:
+                return {
+                    "type": "generate",
+                    "request": request
+                }
+
+            return {"type": "prompt"}
+
+    return {"type": "invalid"}
+
+# ==========================================
+# MESSAGE PROCESSING
+# ==========================================
 
 async def process_message(
     message,
     user_id,
     user_name,
     send_message,
-    thread_id=None,
-    replied_to_message_id=None
+    thread_id=None
 ):
 
     result = handle_command(message)
 
-    # Check whether this is a reply to a pending recipe prompt.
     if result is None:
-        prompt_key = (str(thread_id), str(user_id))
-        expected_prompt_id = pending_recipe_prompts.get(prompt_key)
-
-        if (
-            expected_prompt_id
-            and replied_to_message_id
-            and str(replied_to_message_id) == str(expected_prompt_id)
-        ):
-            request = message.strip()
-
-            if request:
-                pending_recipe_prompts.pop(prompt_key, None)
-                result = {"type": "generate", "request": request}
-
-        if result is None:
-            return
+        return
 
     command_type = result["type"]
 
+    # 1. !request_recipe -> start reminder + show help
     if command_type == "help":
-        await start_reminder(user_id, user_name, send_message, thread_id)
-        await send_message(thread_id, HELP_MESSAGE)
+        await start_reminder(
+            user_id,
+            user_name,
+            send_message,
+            thread_id
+        )
+        await send_message(user_id, HELP_MESSAGE)
         return
 
+    # 2. !recipe -> send prompt only, no reminder
     if command_type == "prompt":
-        prompt_id = await send_message(thread_id, PROMPT_MESSAGE)
-
-        if prompt_id:
-            pending_recipe_prompts[(str(thread_id), str(user_id))] = str(prompt_id)
-            print(f"[Recipe] Prompt registered for user {user_id}: {prompt_id}")
-        else:
-            print("[Recipe] ERROR: Could not obtain prompt message ID.")
+        await send_message(user_id, PROMPT_MESSAGE)
         return
 
+    # Invalid syntax
     if command_type == "invalid":
-        await send_message(thread_id, INVALID_MESSAGE)
+        await send_message(user_id, INVALID_MESSAGE)
         return
 
+    # 3. !request_recipe <description> -> stop reminder, acknowledge, generate, save, send
     if command_type == "generate":
+
         await stop_reminder(user_id)
 
-        await send_message(thread_id, "Working on it...")
+        await send_message(user_id, "Working on it...")
 
+        # Save user and request in Neon
         try:
             database_user_id = await asyncio.to_thread(
-                save_user, user_id, user_name
+                save_user,
+                user_id,
+                user_name
             )
 
             request_id = await asyncio.to_thread(
-                create_recipe_request, database_user_id, result["request"]
+                create_recipe_request,
+                database_user_id,
+                result["request"]
             )
 
         except Exception as error:
             print("Database Error:", error)
-            await send_message(thread_id, DATABASE_ERROR_MESSAGE)
+            await send_message(user_id, DATABASE_ERROR_MESSAGE)
             return
 
+        # Generate recipe with Gemini
         try:
             answer = await asyncio.to_thread(
-                generate_recipe, result["request"]
+                generate_recipe,
+                result["request"]
             )
 
+            # Save generated response
             try:
                 await asyncio.to_thread(
-                    complete_recipe_request, request_id, answer
+                    complete_recipe_request,
+                    request_id,
+                    answer
                 )
+
             except Exception as error:
                 print("Database Save Error:", error)
 
-            await send_message(thread_id, answer)
+            await send_message(user_id, answer)
 
         except Exception as error:
+
             print("Gemini Error:", error)
 
+            # Record failed request
             try:
                 await asyncio.to_thread(
-                    fail_recipe_request, request_id, str(error)
+                    fail_recipe_request,
+                    request_id,
+                    str(error)
                 )
+
             except Exception as db_error:
                 print("Database Error:", db_error)
 
-            await send_message(thread_id, GEMINI_UNAVAILABLE_MESSAGE)
+            await send_message(user_id, GEMINI_UNAVAILABLE_MESSAGE)
