@@ -18,7 +18,7 @@ RUNTIME_COOKIES_FILE_PATH = str(Path(tempfile.gettempdir()) / "jhp_messenger_coo
 CLIENT_ID = "jhp_recipe_bot"
 ACCOUNT_CONFIGURED = True
 
-TARGET_GROUP_ID = "1536569725004174"
+TARGET_GROUP_ID = "1590777489231956"
 RESTRICT_TO_TARGET_GROUP = True  # Responds to the group that was provided in the value of TARGET_GROUP_ID. (1536569725004174)
 
 AUTO_RECONNECT = True
