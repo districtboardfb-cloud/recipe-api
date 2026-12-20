@@ -54,7 +54,7 @@ async def _send_single(thread_id: str, chunk: str, reply_to_id=None):
     if reply_to_id:
         try:
             sig = inspect.signature(_messenger_client.send_message)
-            for candidate_param in ("reply_to_id", "reply_to", "message_id"):
+            for candidate_param in ("reply_to_message",):
                 if candidate_param in sig.parameters:
                     kwargs[candidate_param] = reply_to_id
                     break
