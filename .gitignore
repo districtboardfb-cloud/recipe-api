@@ -1,0 +1,19 @@
+# Environment and credentials
+.env
+.env.*
+!.env.example
+cookies.json
+messenger_sessions/
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+
+# IDE and system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
