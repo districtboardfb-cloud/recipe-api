@@ -1,5 +1,6 @@
 import sys
 import asyncio
+from db import test_connection
 
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -67,6 +68,25 @@ async def home():
 @app.get("/health")
 async def health():
     return {"status": "healthy"}
+
+@app.get("/db-health")
+async def db_health():
+    try:
+        result = await asyncio.to_thread(test_connection)
+
+        return {
+            "status": "connected",
+            "database": "PostgreSQL",
+            "version": result["version"]
+        }
+
+    except Exception as error:
+        print("Database Error:", error)
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection failed."
+        )
 
 
 @app.post("/generate")
