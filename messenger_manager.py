@@ -27,12 +27,15 @@ AUTH_ERROR_MARKERS = (
 
 COOKIE_SYNC_INTERVAL_SECONDS = 300  # Sync rotated runtime cookies to Neon every 5 minutes
 
+
 def _is_auth_failure(exc: Exception) -> bool:
     msg = str(exc).lower()
     return any(marker in msg for marker in AUTH_ERROR_MARKERS)
 
+
 def _sha256_text(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
 
 def _is_valid_cookies_json(content: str) -> bool:
     if not content or not content.strip():
@@ -42,6 +45,7 @@ def _is_valid_cookies_json(content: str) -> bool:
         return isinstance(parsed, (list, dict)) and len(parsed) > 0
     except Exception:
         return False
+
 
 class MessengerManager:
     def __init__(self):
@@ -258,3 +262,4 @@ class MessengerManager:
                 pass
 
     async def _listen_forever(self, client):
+        """Invoke the async start/listen coroutine on fbchat-muqit Client."""
