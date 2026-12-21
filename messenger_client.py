@@ -5,6 +5,7 @@ from messenger_config import (
     RESTRICT_TO_TARGET_GROUP,
     RUNTIME_COOKIES_FILE_PATH,
     TARGET_GROUP_ID,
+    USER_AGENT,
 )
 from messenger_sender import send_message, set_messenger_client
 
@@ -12,6 +13,7 @@ def create_messenger_client() -> Client:
     """Instantiate the fbchat-muqit Client using the writable runtime cookies file."""
     client = Client(
         cookies_file_path=RUNTIME_COOKIES_FILE_PATH,
+        userAgent=USER_AGENT,
         log_level=LOG_LEVEL,
     )
     register_message_listener(client)
