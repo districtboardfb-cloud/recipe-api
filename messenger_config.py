@@ -21,7 +21,7 @@ USER_AGENT = os.getenv("FB_USER_AGENT") or None
 CLIENT_ID = "jhp_recipe_bot"
 ACCOUNT_CONFIGURED = True
 
-TARGET_GROUP_ID = "1536569725004174"
+TARGET_GROUP_ID = "1590777489231956"
 RESTRICT_TO_TARGET_GROUP = True  # Responds in any group the bot is a member of
 
 AUTO_RECONNECT = True
