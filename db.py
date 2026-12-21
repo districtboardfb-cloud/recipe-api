@@ -348,3 +348,46 @@ def mark_reminder_sent(reminder_id):
             """,
             (reminder_id,)
         )
+
+def ensure_bot_session_table():
+    with get_connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS bot_sessions (
+                client_id TEXT PRIMARY KEY,
+                cookies_json TEXT NOT NULL,
+                source_hash TEXT,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+
+
+def load_bot_session(client_id):
+    ensure_bot_session_table()
+    with get_connection() as conn:
+        return conn.execute(
+            """
+            SELECT cookies_json, source_hash, updated_at
+            FROM bot_sessions
+            WHERE client_id = %s
+            """,
+            (str(client_id),),
+        ).fetchone()
+
+
+def save_bot_session(client_id, cookies_json, source_hash=None):
+    ensure_bot_session_table()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO bot_sessions (client_id, cookies_json, source_hash, updated_at)
+            VALUES (%s, %s, %s, NOW())
+            ON CONFLICT (client_id)
+            DO UPDATE SET
+                cookies_json = EXCLUDED.cookies_json,
+                source_hash = COALESCE(EXCLUDED.source_hash, bot_sessions.source_hash),
+                updated_at = NOW()
+            """,
+            (str(client_id), cookies_json, source_hash),
+        )
