@@ -15,7 +15,7 @@ async def fake_send_to_thread(thread_id, message):
 async def main():
 
     event = SimpleNamespace(
-        text="!request_recipe expired old shit diarrhea",
+        text="!request_recipe chocolate cake",
         sender_id="TEST_RECIPE_USER",
         thread_id="TEST_RECIPE_GROUP"
     )
