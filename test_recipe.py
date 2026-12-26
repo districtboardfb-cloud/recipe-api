@@ -15,7 +15,7 @@ user_id = save_user(
 # Create a recipe request
 request_id = create_recipe_request(
     user_id,
-    "i want some diarrhea shit"
+    "chocolate cake"
 )
 
 print("RECIPE REQUEST SAVED!")
@@ -24,7 +24,7 @@ print("Request ID:", request_id)
 # Simulate a generated recipe response
 complete_recipe_request(
     request_id,
-    "i want some diarrhea shit"
+    "chocolate cake"
 )
 
 print("RECIPE RESPONSE SAVED!")
