@@ -96,7 +96,10 @@ def send_discord(message):
     req = urllib.request.Request(
         webhook,
         data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "Recipe-API-Autopilot/1.0",
+        },
         method="POST"
     )
     try:
