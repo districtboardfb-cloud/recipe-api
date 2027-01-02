@@ -74,7 +74,7 @@ It allows users to request recipes directly through Facebook Messenger, generati
    uvicorn server:app --host 0.0.0.0 --port 8000
    ```
 
-The API should now be available at `http://localhost:8000`.
+The API should now be available at `http://localhost:8000`. Interactive API documentation is available at `http://localhost:8000/docs`.
 
 ## Deployment
 
@@ -101,7 +101,7 @@ Recipe-API is designed to be deployed on **Render**.
 
 Render's free web services may sleep after periods of inactivity. This can interrupt background tasks and persistent Messenger connections.
 
-For more reliable operation, consider hosting options that support continuously running services.
+For more reliable operation, consider hosting options that support continuously running services. The external monitoring service should run independently of this Render service so it can still detect an outage.
 
 ## API Endpoints
 
