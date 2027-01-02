@@ -3,8 +3,10 @@ import hashlib
 import inspect
 import json
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+
 from db import load_bot_session, save_bot_session
 from messenger_client import create_messenger_client
 from messenger_config import (
@@ -48,6 +50,36 @@ class MessengerManager:
         self._stop_event: Optional[asyncio.Event] = None
         self._stopping = threading.Event()
         self._last_synced_hash: Optional[str] = None
+        self._health_lock = threading.Lock()
+        self._health = {
+            "status": "unknown",
+            "messenger": "unknown",
+            "authenticated": None,
+            "checked_at": None,
+            "connected_since": None,
+            "last_error": None,
+        }
+
+    def _set_health(self, status, messenger, authenticated, error=None):
+        now = datetime.now(timezone.utc).isoformat()
+        with self._health_lock:
+            connected_since = self._health.get("connected_since")
+            if status == "healthy" and connected_since is None:
+                connected_since = now
+            elif status != "healthy":
+                connected_since = None
+            self._health = {
+                "status": status,
+                "messenger": messenger,
+                "authenticated": authenticated,
+                "checked_at": now,
+                "connected_since": connected_since,
+                "last_error": error,
+            }
+
+    def get_health(self):
+        with self._health_lock:
+            return dict(self._health)
 
     def _prepare_runtime_cookies(self) -> bool:
         source = Path(COOKIES_FILE_PATH)
@@ -83,12 +115,14 @@ class MessengerManager:
                 pass
         if not chosen_cookies:
             print(f"[Messenger] No valid cookies found in Neon or at {COOKIES_FILE_PATH}. Listener not started.")
+            self._set_health("degraded", "disconnected", False, "No usable session data is configured.")
             return False
         target = Path(RUNTIME_COOKIES_FILE_PATH)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(chosen_cookies, encoding="utf-8")
         self._last_synced_hash = _sha256_text(chosen_cookies)
         print(f"[Messenger] Runtime cookies prepared from {origin_label}.")
+        self._set_health("degraded", "connecting", None, None)
         return True
 
     def _sync_runtime_cookies_to_neon(self):
@@ -170,6 +204,8 @@ class MessengerManager:
             await asyncio.to_thread(self._thread.join, 5)
         self._thread = None
         clear_messenger_client()
+        if self.get_health()["status"] == "healthy":
+            self._set_health("degraded", "disconnected", False, "Service is shutting down.")
         print("[Messenger] Listener stopped cleanly.")
 
     async def _run_supervisor(self):
@@ -178,18 +214,22 @@ class MessengerManager:
         try:
             while not self._stopping.is_set():
                 try:
+                    self._set_health("degraded", "connecting", None, None)
                     self.client = create_messenger_client()
                     print("[Messenger] Connecting to Facebook Messenger...")
                     await self._listen_forever(self.client)
+                    self._set_health("degraded", "disconnected", False, "Messenger listener stopped.")
                     delay = RECONNECT_INITIAL_DELAY
                 except asyncio.CancelledError:
                     break
                 except Exception as exc:
                     print(f"[Messenger] Connection error ({type(exc).__name__}): {exc}")
                     if _is_auth_failure(exc):
+                        self._set_health("degraded", "disconnected", False, "Messenger authentication failed.")
                         self._invalidate_neon_session()
-                        print("[Messenger] Auth invalidated (1357001). Halting reconnect; refresh cookies.")
+                        print("[Messenger] Auth invalidated (1357001). Halting reconnect; refresh session through the approved login process.")
                         break
+                    self._set_health("degraded", "disconnected", None, type(exc).__name__)
                 finally:
                     self._sync_runtime_cookies_to_neon()
                     await self._shutdown_client()
@@ -210,6 +250,7 @@ class MessengerManager:
     async def _listen_forever(self, client):
         if hasattr(client, "start") and inspect.iscoroutinefunction(client.start):
             await client.start()
+        self._set_health("healthy", "connected", True, None)
         if hasattr(client, "listen") and inspect.iscoroutinefunction(client.listen):
             await client.listen()
         elif hasattr(client, "_run") and inspect.iscoroutinefunction(client._run):
