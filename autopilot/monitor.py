@@ -12,13 +12,21 @@ ENDPOINTS = {"API": "/health", "Database": "/db-health", "Messenger": "/messenge
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
-def request_json(url, token=None):
+def request_json(url, token=None, max_age_seconds=None):
     headers = {"User-Agent": "Recipe-API-Autopilot/1.0", "Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as r:
             data = json.loads(r.read(65536).decode("utf-8", "replace") or "{}")
+            if max_age_seconds is not None:
+                checked_at = data.get("checked_at")
+                if not checked_at:
+                    return False, "Health response is missing checked_at heartbeat."
+                checked_time = datetime.fromisoformat(checked_at.replace("Z", "+00:00"))
+                age = (datetime.now(timezone.utc) - checked_time).total_seconds()
+                if age > max_age_seconds:
+                    return False, f"Messenger heartbeat is stale ({int(age)} seconds old)."
             return 200 <= r.status < 300, str(data.get("status", "reachable"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(4096).decode("utf-8", "replace")
@@ -29,7 +37,7 @@ def request_json(url, token=None):
 def check_services():
     base = os.environ["RECIPE_API_URL"].rstrip("/")
     token = os.environ["AUTOPILOT_MONITOR_TOKEN"]
-    return {name: dict(zip(("ok", "detail"), request_json(base + path, token if name == "Messenger" else None)))
+    return {name: dict(zip(("ok", "detail"), request_json(base + path, token if name == "Messenger" else None, 90 if name == "Messenger" else None)))
             for name, path in ENDPOINTS.items()}
 
 def send_discord(message):
