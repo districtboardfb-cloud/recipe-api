@@ -69,6 +69,16 @@ async def home():
 async def health():
     return {"status": "healthy"}
 
+
+@app.get("/messenger-health")
+async def messenger_health():
+    """Report the Messenger listener state without attempting a login."""
+    state = messenger_manager.get_health()
+    status_code = 200 if state["status"] == "healthy" else 503
+    if status_code == 503:
+        raise HTTPException(status_code=503, detail=state)
+    return state
+
 @app.get("/db-health")
 async def db_health():
     try:
