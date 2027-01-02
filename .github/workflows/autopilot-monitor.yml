@@ -18,7 +18,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: autopilot-state.json
-          key: recipe-api-autopilot-\${{ github.run_id }}
+          key: recipe-api-autopilot-${{ github.run_id }}
           restore-keys: |
             recipe-api-autopilot-
       - uses: actions/setup-python@v5
@@ -26,19 +26,19 @@ jobs:
           python-version: "3.11"
       - name: Check services and notify on state changes
         env:
-          RECIPE_API_URL: \${{ secrets.RECIPE_API_URL }}
-          AUTOPILOT_MONITOR_TOKEN: \${{ secrets.AUTOPILOT_MONITOR_TOKEN }}
-          DISCORD_WEBHOOK_URL: \${{ secrets.DISCORD_WEBHOOK_URL }}
-          SMTP_HOST: \${{ secrets.SMTP_HOST }}
-          SMTP_PORT: \${{ secrets.SMTP_PORT }}
-          SMTP_USERNAME: \${{ secrets.SMTP_USERNAME }}
-          SMTP_PASSWORD: \${{ secrets.SMTP_PASSWORD }}
-          ALERT_EMAIL_FROM: \${{ secrets.ALERT_EMAIL_FROM }}
-          ALERT_EMAIL_TO: \${{ secrets.ALERT_EMAIL_TO }}
+          RECIPE_API_URL: ${{ secrets.RECIPE_API_URL }}
+          AUTOPILOT_MONITOR_TOKEN: ${{ secrets.AUTOPILOT_MONITOR_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
         run: python autopilot/monitor.py
       - name: Save monitoring state
         if: always() && hashFiles('autopilot-state.json') != ''
         uses: actions/cache/save@v4
         with:
           path: autopilot-state.json
-          key: recipe-api-autopilot-\${{ github.run_id }}
+          key: recipe-api-autopilot-${{ github.run_id }}
