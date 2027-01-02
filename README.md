@@ -1,72 +1,133 @@
 # Recipe-API
 
-Recipe-API is a Python-based recipe generation bot powered by Google Gemini and PostgreSQL. It allows users to request recipes through Facebook Messenger, generates detailed recipes with ingredients and step-by-step instructions, and includes automated reminders and request tracking.
+Recipe-API is a Python-based recipe generation API and Facebook Messenger bot powered by Google Gemini and PostgreSQL.
+
+It allows users to request recipes directly through Facebook Messenger, generating detailed recipes with ingredients, measurements, and step-by-step instructions. The application also includes automated reminders and recipe request tracking.
+
+## Features
+
+- AI-powered recipe generation using Google Gemini.
+- Facebook Messenger integration.
+- Detailed ingredients and cooking instructions.
+- Automated reminders.
+- Recipe request tracking.
+- PostgreSQL database integration.
+- REST API powered by FastAPI.
 
 ## Tech Stack
-- Python
-- FastAPI
-- PostgreSQL (Neon)
-- Google Gemini API
-- Facebook Messenger integration
 
-## Setup
+| Technology | Purpose |
+|---|---|
+| Python | Core application |
+| FastAPI | REST API framework |
+| PostgreSQL (Neon) | Database |
+| Google Gemini API | AI recipe generation |
+| Facebook Messenger | User interaction |
+| Render | Application hosting |
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.10 or newer
+- Git
+- Required API credentials and database configuration
+
+### Installation
 
 1. Clone the repository:
+
    ```bash
    git clone https://github.com/districtboardfb-cloud/recipe-api.git
    cd recipe-api
-   hed s
    ```
 
-2. Create and activate a virtual environment:
+2. Create a virtual environment:
+
    ```bash
    python -m venv venv
+   ```
+
+3. Activate the virtual environment.
+
+   **Windows:**
+   ```powershell
    venv\Scripts\activate
    ```
 
-3. Install dependencies:
+   **Linux/macOS:**
+   ```bash
+   source venv/bin/activate
+   ```
+
+4. Install dependencies:
+
    ```bash
    pip install -r requirements.txt
    ```
 
-4. Configure your environment variables in a `.env` file. Add the required database connection and Gemini API configuration locally. Never commit secrets or session credentials.
+5. Configure your environment variables using a local `.env` file. Add the required database connection, Gemini API configuration, and other application credentials.
 
-5. Start the API:
+6. Start the API:
+
    ```bash
    uvicorn server:app --host 0.0.0.0 --port 8000
    ```
 
+The API should now be available at `http://localhost:8000`.
+
 ## Deployment
 
-The project is intended for deployment on **Render**.
+Recipe-API is designed to be deployed on **Render**.
 
-1. Push the project to a private GitHub repository.
-2. Create a new Web Service on Render and connect the repository.
-3. Configure the build command:
+1. Push the project to GitHub.
+2. Create a new Web Service on Render.
+3. Connect your GitHub repository.
+4. Configure the build command:
+
    ```bash
    pip install -r requirements.txt
    ```
-4. Configure the start command:
+
+5. Configure the start command:
+
    ```bash
    uvicorn server:app --host 0.0.0.0 --port $PORT
    ```
-5. Add the required environment variables through Render's environment settings.
 
-**Deployment note:** Render's free web services can sleep after inactivity. Background tasks and persistent Messenger connections may stop while the service sleeps, so reliable always-on operation may require a paid hosting option.
+6. Add the required environment variables through Render's environment settings.
+
+### Deployment Notes
+
+Render's free web services may sleep after periods of inactivity. This can interrupt background tasks and persistent Messenger connections.
+
+For more reliable operation, consider hosting options that support continuously running services.
 
 ## API Endpoints
 
-| Method | Endpoint | Purpose |
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/` | API status |
-| GET | `/health` | Health check |
+| GET | `/` | Application status |
+| GET | `/health` | Application health check |
 | POST | `/generate` | Generate a recipe |
 
 ## Security
-- Keep `.env` out of Git.
-- Never upload `cookies.json`, Messenger session files, or API keys.
-- Store sensitive configuration securely.
+
+- Never commit `.env` files.
+- Never upload `cookies.json` or Messenger session credentials.
+- Never expose API keys or database connection strings.
+- Store sensitive configuration in environment variables or secure hosting secrets.
+- Restrict access to administrative credentials.
+
+## Project Information
+
+**Project:** Recipe-API  
+**Version:** 3.0  
+**Language:** Python  
+**AI Provider:** Google Gemini  
+**Database:** PostgreSQL (Neon)  
+**Hosting:** Render
 
 ---
 
-Built with Python and Google Gemini.
+Built with Python, FastAPI, Google Gemini, and PostgreSQL.
