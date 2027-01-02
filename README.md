@@ -39,44 +39,44 @@ It allows users to request recipes directly through Facebook Messenger, generati
 
 1. Clone the repository:
 
-   \`\`\`bash
+   ```bash
    git clone https://github.com/districtboardfb-cloud/recipe-api.git
    cd recipe-api
-   \`\`\`
+   ```
 
 2. Create a virtual environment:
 
-   \`\`\`bash
+   ```bash
    python -m venv venv
-   \`\`\`
+   ```
 
 3. Activate the virtual environment.
 
    **Windows:**
-   \`\`\`powershell
+   ```powershell
    venv\Scripts\activate
-   \`\`\`
+   ```
 
    **Linux/macOS:**
-   \`\`\`bash
+   ```bash
    source venv/bin/activate
-   \`\`\`
+   ```
 
 4. Install dependencies:
 
-   \`\`\`bash
+   ```bash
    pip install -r requirements.txt
-   \`\`\`
+   ```
 
-5. Configure your environment variables using a local \`.env\` file. Add the required database connection, Gemini API configuration, and other application credentials.
+5. Configure your environment variables using a local `.env` file. Add the required database connection, Gemini API configuration, and other application credentials.
 
 6. Start the API:
 
-   \`\`\`bash
+   ```bash
    uvicorn server:app --host 0.0.0.0 --port 8000
-   \`\`\`
+   ```
 
-The API should now be available at \`http://localhost:8000\`. Interactive API documentation is available at \`http://localhost:8000/docs\`.
+The API should now be available at `http://localhost:8000`. Interactive API documentation is available at `http://localhost:8000/docs`.
 
 ## Deployment
 
@@ -87,15 +87,15 @@ Recipe-API is designed to be deployed on **Render**.
 3. Connect your GitHub repository.
 4. Configure the build command:
 
-   \`\`\`bash
+   ```bash
    pip install -r requirements.txt
-   \`\`\`
+   ```
 
 5. Configure the start command:
 
-   \`\`\`bash
+   ```bash
    uvicorn server:app --host 0.0.0.0 --port $PORT
-   \`\`\`
+   ```
 
 6. Add the required environment variables through Render's environment settings.
 
@@ -109,25 +109,25 @@ The external Autopilot monitor runs through GitHub Actions, independently of the
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | \`/\` | Application status |
-| GET | \`/health\` | Application health check |
-| GET | \`/db-health\` | PostgreSQL connection check |
-| GET | \`/messenger-health\` | Protected Messenger listener status |
-| POST | \`/generate\` | Generate a recipe |
+| GET | `/` | Application status |
+| GET | `/health` | Application health check |
+| GET | `/db-health` | PostgreSQL connection check |
+| GET | `/messenger-health` | Protected Messenger listener status |
+| POST | `/generate` | Generate a recipe |
 
 ### Messenger Health Authentication
 
-The \`/messenger-health\` endpoint requires an authorization header:
+The `/messenger-health` endpoint requires an authorization header:
 
-\`\`\`http
+```http
 Authorization: Bearer YOUR_AUTOPILOT_MONITOR_TOKEN
-\`\`\`
+```
 
-Set \`AUTOPILOT_MONITOR_TOKEN\` in Render's environment settings. The same value must be stored as a GitHub Actions repository secret. Do not put the token in source code or commit it.
+Set `AUTOPILOT_MONITOR_TOKEN` in Render's environment settings. The same value must be stored as a GitHub Actions repository secret. Do not put the token in source code or commit it.
 
 ## Recipe-API Autopilot
 
-Autopilot is an independent monitoring workflow in \`.github/workflows/\`.
+Autopilot is an independent monitoring workflow in `.github/workflows/`.
 
 - Checks the API, PostgreSQL, and Messenger health endpoints every 30 minutes.
 - Sends Discord and email alerts when a service goes down.
@@ -142,15 +142,15 @@ Add these repository secrets under **Settings → Secrets and variables → Acti
 
 | Secret | Purpose |
 |---|---|
-| \`RECIPE_API_URL\` | Base URL, for example the deployed Render service URL |
-| \`AUTOPILOT_MONITOR_TOKEN\` | Must match the Render environment variable |
-| \`DISCORD_WEBHOOK_URL\` | Discord channel webhook URL |
-| \`SMTP_HOST\` | Email provider's SMTP server |
-| \`SMTP_PORT\` | Usually 587 for STARTTLS, depending on provider |
-| \`SMTP_USERNAME\` | SMTP account username |
-| \`SMTP_PASSWORD\` | SMTP credential or app password |
-| \`ALERT_EMAIL_FROM\` | Sender email address |
-| \`ALERT_EMAIL_TO\` | Recipient email address |
+| `RECIPE_API_URL` | Base URL, for example the deployed Render service URL |
+| `AUTOPILOT_MONITOR_TOKEN` | Must match the Render environment variable |
+| `DISCORD_WEBHOOK_URL` | Discord channel webhook URL |
+| `SMTP_HOST` | Email provider's SMTP server |
+| `SMTP_PORT` | Usually 587 for STARTTLS, depending on provider |
+| `SMTP_USERNAME` | SMTP account username |
+| `SMTP_PASSWORD` | SMTP credential or app password |
+| `ALERT_EMAIL_FROM` | Sender email address |
+| `ALERT_EMAIL_TO` | Recipient email address |
 
 Use your email provider's official SMTP settings. Never commit webhook URLs, SMTP credentials, or monitoring tokens.
 
@@ -169,8 +169,8 @@ Autopilot reports service status and does not attempt to log in to Messenger, re
 
 ## Security
 
-- Never commit \`.env\` files.
-- Never upload \`cookies.json\` or Messenger session credentials.
+- Never commit `.env` files.
+- Never upload `cookies.json` or Messenger session credentials.
 - Never expose API keys or database connection strings.
 - Store sensitive configuration in environment variables or secure hosting secrets.
 - Restrict access to administrative credentials.
