@@ -167,6 +167,8 @@ The daily report workflow can also be run manually. A failed health check makes 
 
 Autopilot reports service status and does not attempt to log in to Messenger, replace session credentials, or bypass account security checks. Re-authentication must be completed through the approved login process.
 
+The Messenger heartbeat confirms that the listener coroutine is still running. It cannot independently verify that Facebook's remote connection is still responsive if the client silently disconnects without ending the listener coroutine. Treat this as listener-process health, not a guarantee of end-to-end Messenger delivery.
+
 ## Security
 
 - Never commit `.env` files.
