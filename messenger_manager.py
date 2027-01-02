@@ -289,7 +289,7 @@ class MessengerManager:
                     scan_complete = True
                     break
                 if before is not None and oldest >= before:
-                    scan_complete = True
+                    scan_complete = oldest <= cursor
                     break
                 before = oldest
 
@@ -311,7 +311,19 @@ class MessengerManager:
                 already_processed = await asyncio.to_thread(
                     is_messenger_message_processed, message_id
                 )
-                if not already_processed and sender_id and text:
+                bot_uid = str(getattr(client, "uid", "") or "")
+                replied = getattr(message, "replied_to_message", None)
+                replied_text = str(getattr(replied, "text", "") or "")
+                is_prompt_reply = "You may type your recipe now without syntax" in replied_text
+                is_recipe_command = bool(text and text.lstrip().startswith("!"))
+
+                if (
+                    not already_processed
+                    and sender_id
+                    and sender_id != bot_uid
+                    and text
+                    and (is_recipe_command or is_prompt_reply)
+                ):
                     try:
                         await handle_incoming_message(message, send_message)
                         recovered += 1
@@ -326,7 +338,7 @@ class MessengerManager:
                     mark_messenger_message_processed, message_id, thread_id
                 )
                 await asyncio.to_thread(
-                    set_messenger_recovery_cursor, thread_id, int(message.timestamp)
+                    set_messenger_recovery_cursor, thread_id, int(message.timestamp) - 1
                 )
 
             if recovered:
