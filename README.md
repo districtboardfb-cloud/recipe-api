@@ -13,8 +13,9 @@ Recipe-API is a Python-based recipe generation bot powered by Google Gemini and 
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/districtboardfb-cloud/jhp-recipe-bot.git
-   cd jhp-recipe-bot
+   git clone https://github.com/districtboardfb-cloud/recipe-api.git
+   cd recipe-api
+   hed s
    ```
 
 2. Create and activate a virtual environment:
