@@ -391,3 +391,101 @@ def save_bot_session(client_id, cookies_json, source_hash=None):
             """,
             (str(client_id), cookies_json, source_hash),
         )
+
+
+# ==========================================
+# MESSENGER MISSED-MESSAGE RECOVERY
+# ==========================================
+
+def ensure_messenger_recovery_tables():
+    with get_connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS messenger_recovery_state (
+                thread_id TEXT PRIMARY KEY,
+                last_processed_timestamp_ms BIGINT NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS messenger_processed_messages (
+                message_id TEXT PRIMARY KEY,
+                thread_id TEXT NOT NULL,
+                processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+
+
+def get_messenger_recovery_cursor(thread_id):
+    ensure_messenger_recovery_tables()
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT last_processed_timestamp_ms
+            FROM messenger_recovery_state
+            WHERE thread_id = %s
+            """,
+            (str(thread_id),),
+        ).fetchone()
+        if row:
+            return int(row["last_processed_timestamp_ms"])
+
+        # Establish a baseline on first startup. Future outages are recoverable.
+        import time
+        baseline = int(time.time() * 1000)
+        conn.execute(
+            """
+            INSERT INTO messenger_recovery_state
+                (thread_id, last_processed_timestamp_ms)
+            VALUES (%s, %s)
+            ON CONFLICT (thread_id) DO NOTHING
+            """,
+            (str(thread_id), baseline),
+        )
+        return baseline
+
+
+def set_messenger_recovery_cursor(thread_id, timestamp_ms):
+    ensure_messenger_recovery_tables()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO messenger_recovery_state
+                (thread_id, last_processed_timestamp_ms, updated_at)
+            VALUES (%s, %s, NOW())
+            ON CONFLICT (thread_id)
+            DO UPDATE SET
+                last_processed_timestamp_ms = GREATEST(
+                    messenger_recovery_state.last_processed_timestamp_ms,
+                    EXCLUDED.last_processed_timestamp_ms
+                ),
+                updated_at = NOW()
+            """,
+            (str(thread_id), int(timestamp_ms)),
+        )
+
+
+def is_messenger_message_processed(message_id):
+    ensure_messenger_recovery_tables()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM messenger_processed_messages WHERE message_id = %s",
+            (str(message_id),),
+        ).fetchone()
+        return row is not None
+
+
+def mark_messenger_message_processed(message_id, thread_id):
+    ensure_messenger_recovery_tables()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO messenger_processed_messages (message_id, thread_id)
+            VALUES (%s, %s)
+            ON CONFLICT (message_id) DO NOTHING
+            """,
+            (str(message_id), str(thread_id)),
+        )

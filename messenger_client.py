@@ -1,3 +1,5 @@
+import asyncio
+
 from fbchat_muqit import Client, EventType, Message
 from messenger_adapter import handle_incoming_message
 from messenger_config import (
@@ -8,6 +10,11 @@ from messenger_config import (
     USER_AGENT,
 )
 from messenger_sender import send_message, set_messenger_client
+from db import (
+    is_messenger_message_processed,
+    mark_messenger_message_processed,
+    set_messenger_recovery_cursor,
+)
 
 def create_messenger_client() -> Client:
     """Instantiate the fbchat-muqit Client using the writable runtime cookies file."""
@@ -46,8 +53,19 @@ def register_message_listener(client: Client):
         if text.startswith("!"):
             print(f"[Messenger][CMD] thread={thread_id} user={sender_id} id={message.id} raw_text={text!r}")
 
+        message_id = str(getattr(message, "id", "") or "")
+        timestamp_ms = getattr(message, "timestamp", None)
+
         try:
+            if message_id and await asyncio.to_thread(is_messenger_message_processed, message_id):
+                return
+
             await handle_incoming_message(message, send_message)
+
+            if message_id:
+                await asyncio.to_thread(mark_messenger_message_processed, message_id, thread_id)
+            if timestamp_ms is not None:
+                await asyncio.to_thread(set_messenger_recovery_cursor, thread_id, int(timestamp_ms) - 1)
         except Exception as exc:
             print(f"[Messenger] Error handling message in {thread_id}: {type(exc).__name__}: {exc}")
 
