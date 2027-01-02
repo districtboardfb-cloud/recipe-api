@@ -14,13 +14,13 @@ jobs:
           python-version: "3.11"
       - name: Send daily health report
         env:
-          RECIPE_API_URL: \${{ secrets.RECIPE_API_URL }}
-          AUTOPILOT_MONITOR_TOKEN: \${{ secrets.AUTOPILOT_MONITOR_TOKEN }}
-          DISCORD_WEBHOOK_URL: \${{ secrets.DISCORD_WEBHOOK_URL }}
-          SMTP_HOST: \${{ secrets.SMTP_HOST }}
-          SMTP_PORT: \${{ secrets.SMTP_PORT }}
-          SMTP_USERNAME: \${{ secrets.SMTP_USERNAME }}
-          SMTP_PASSWORD: \${{ secrets.SMTP_PASSWORD }}
-          ALERT_EMAIL_FROM: \${{ secrets.ALERT_EMAIL_FROM }}
-          ALERT_EMAIL_TO: \${{ secrets.ALERT_EMAIL_TO }}
+          RECIPE_API_URL: ${{ secrets.RECIPE_API_URL }}
+          AUTOPILOT_MONITOR_TOKEN: ${{ secrets.AUTOPILOT_MONITOR_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
         run: python autopilot/monitor.py --daily
