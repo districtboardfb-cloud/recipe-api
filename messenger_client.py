@@ -65,7 +65,7 @@ def register_message_listener(client: Client):
             if message_id:
                 await asyncio.to_thread(mark_messenger_message_processed, message_id, thread_id)
             if timestamp_ms is not None:
-                await asyncio.to_thread(set_messenger_recovery_cursor, thread_id, int(timestamp_ms))
+                await asyncio.to_thread(set_messenger_recovery_cursor, thread_id, int(timestamp_ms) - 1)
         except Exception as exc:
             print(f"[Messenger] Error handling message in {thread_id}: {type(exc).__name__}: {exc}")
 
