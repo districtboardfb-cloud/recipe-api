@@ -2,7 +2,7 @@ import sys
 import asyncio
 import os
 import secrets
-from db import test_connection
+from db import test_connection, get_connection
 
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -49,6 +49,17 @@ class RecipeRequest(BaseModel):
     request: str
 
 
+def require_monitor_token(authorization: str | None):
+    expected_token = os.getenv("AUTOPILOT_MONITOR_TOKEN", "")
+    if not expected_token:
+        raise HTTPException(status_code=503, detail="Autopilot monitoring is not configured.")
+    supplied_token = ""
+    if authorization and authorization.startswith("Bearer "):
+        supplied_token = authorization[7:].strip()
+    if not supplied_token or not secrets.compare_digest(supplied_token, expected_token):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
+
+
 @app.get("/")
 async def home():
     return {
@@ -66,21 +77,69 @@ async def health():
 @app.get("/messenger-health")
 async def messenger_health(authorization: str | None = Header(default=None)):
     """Return Messenger listener state to an authenticated monitoring client."""
-    expected_token = os.getenv("AUTOPILOT_MONITOR_TOKEN", "")
-    if not expected_token:
-        raise HTTPException(status_code=503, detail="Messenger health monitoring is not configured.")
-
-    supplied_token = ""
-    if authorization and authorization.startswith("Bearer "):
-        supplied_token = authorization[7:].strip()
-
-    if not supplied_token or not secrets.compare_digest(supplied_token, expected_token):
-        raise HTTPException(status_code=401, detail="Unauthorized.")
-
+    require_monitor_token(authorization)
     state = messenger_manager.get_health()
     if state["status"] != "healthy":
         raise HTTPException(status_code=503, detail=state)
     return state
+
+
+@app.get("/autopilot-stats")
+async def autopilot_stats(authorization: str | None = Header(default=None)):
+    """Return aggregate database statistics to the authenticated Autopilot monitor."""
+    require_monitor_token(authorization)
+
+    def load_stats():
+        with get_connection() as conn:
+            users = conn.execute("SELECT COUNT(*) AS total FROM users").fetchone()["total"]
+            requests = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    COUNT(*) FILTER (WHERE status = 'completed') AS completed,
+                    COUNT(*) FILTER (WHERE status = 'failed') AS failed
+                FROM recipe_requests
+                """
+            ).fetchone()
+            active_reminders = conn.execute(
+                "SELECT COUNT(*) AS total FROM reminders WHERE is_active = TRUE"
+            ).fetchone()["total"]
+
+            columns = conn.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                  AND table_name = 'recipe_requests'
+                """
+            ).fetchall()
+            column_names = {row["column_name"] for row in columns}
+            date_column = next(
+                (name for name in ("created_at", "requested_at") if name in column_names),
+                None
+            )
+            requests_today = None
+            if date_column:
+                # The column name comes only from the fixed allowlist above.
+                today_row = conn.execute(
+                    f"SELECT COUNT(*) AS total FROM recipe_requests WHERE {date_column} >= CURRENT_DATE"
+                ).fetchone()
+                requests_today = today_row["total"]
+
+            return {
+                "users": users,
+                "requests": requests["total"],
+                "completed": requests["completed"],
+                "failed": requests["failed"],
+                "active_reminders": active_reminders,
+                "requests_today": requests_today,
+            }
+
+    try:
+        return await asyncio.to_thread(load_stats)
+    except Exception as error:
+        print("Autopilot Stats Error:", error)
+        raise HTTPException(status_code=503, detail="Database statistics are unavailable.")
 
 
 @app.get("/db-health")
