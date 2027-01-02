@@ -7,7 +7,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from db import load_bot_session, save_bot_session
+from db import (
+    get_messenger_recovery_cursor,
+    is_messenger_message_processed,
+    load_bot_session,
+    mark_messenger_message_processed,
+    save_bot_session,
+    set_messenger_recovery_cursor,
+)
 from messenger_client import create_messenger_client
 from messenger_config import (
     AUTO_RECONNECT,
@@ -16,8 +23,10 @@ from messenger_config import (
     RECONNECT_INITIAL_DELAY,
     RECONNECT_MAX_DELAY,
     RUNTIME_COOKIES_FILE_PATH,
+    TARGET_GROUP_ID,
 )
-from messenger_sender import clear_messenger_client, set_messenger_loop
+from messenger_sender import clear_messenger_client, send_message, set_messenger_loop
+from messenger_adapter import handle_incoming_message
 
 AUTH_ERROR_MARKERS = ("1357001", "not logged in", "please authenticate", "checkpoint")
 COOKIE_SYNC_INTERVAL_SECONDS = 300
@@ -242,9 +251,97 @@ class MessengerManager:
             except asyncio.CancelledError:
                 pass
 
+    async def _recover_missed_messages(self, client):
+        """Backfill eligible messages from the configured group after a reconnect."""
+        thread_id = str(TARGET_GROUP_ID or "")
+        if not thread_id:
+            return
+
+        try:
+            cursor = await asyncio.to_thread(get_messenger_recovery_cursor, thread_id)
+            collected = {}
+            before = None
+            scan_complete = False
+
+            # Fetch backwards in pages until the saved cursor is reached.
+            for _ in range(1000):
+                batch = await client.fetch_thread_messages(
+                    thread_id=thread_id,
+                    message_limit=100,
+                    before=before,
+                )
+                if not batch:
+                    scan_complete = True
+                    break
+
+                valid = [
+                    message for message in batch
+                    if getattr(message, "timestamp", None) is not None
+                ]
+                for message in valid:
+                    if int(message.timestamp) > cursor:
+                        message_id = str(getattr(message, "id", "") or "")
+                        if message_id:
+                            collected[message_id] = message
+
+                oldest = min((int(message.timestamp) for message in valid), default=None)
+                if oldest is None or oldest <= cursor or len(batch) < 100:
+                    scan_complete = True
+                    break
+                if before is not None and oldest >= before:
+                    scan_complete = True
+                    break
+                before = oldest
+
+            if not scan_complete:
+                print("[Messenger][Recovery] History scan reached its safety page limit. Cursor was not advanced.")
+                return
+
+            messages = sorted(collected.values(), key=lambda item: int(item.timestamp))
+            recovered = 0
+
+            for message in messages:
+                message_id = str(getattr(message, "id", "") or "")
+                sender_id = str(getattr(message, "sender_id", "") or "")
+                text = getattr(message, "text", None)
+
+                if not message_id:
+                    continue
+
+                already_processed = await asyncio.to_thread(
+                    is_messenger_message_processed, message_id
+                )
+                if not already_processed and sender_id and text:
+                    try:
+                        await handle_incoming_message(message, send_message)
+                        recovered += 1
+                    except Exception as exc:
+                        print(
+                            f"[Messenger][Recovery] Could not process message {message_id}: "
+                            f"{type(exc).__name__}: {exc}. Recovery will retry after reconnect."
+                        )
+                        return
+
+                await asyncio.to_thread(
+                    mark_messenger_message_processed, message_id, thread_id
+                )
+                await asyncio.to_thread(
+                    set_messenger_recovery_cursor, thread_id, int(message.timestamp)
+                )
+
+            if recovered:
+                print(f"[Messenger][Recovery] Recovered {recovered} missed group messages.")
+            else:
+                print("[Messenger][Recovery] No eligible missed messages found.")
+
+        except Exception as exc:
+            # A history API failure must not prevent the live listener from reconnecting.
+            print(f"[Messenger][Recovery] History scan unavailable ({type(exc).__name__}): {exc}")
+
     async def _listen_forever(self, client):
         if hasattr(client, "start") and inspect.iscoroutinefunction(client.start):
             await client.start()
+        await self._recover_missed_messages(client)
         heartbeat_task = asyncio.create_task(self._health_heartbeat(), name="messenger-health-heartbeat")
         self._set_health("healthy", "connected", True, None)
         try:
