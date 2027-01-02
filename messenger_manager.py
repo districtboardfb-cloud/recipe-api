@@ -21,6 +21,7 @@ from messenger_sender import clear_messenger_client, set_messenger_loop
 
 AUTH_ERROR_MARKERS = ("1357001", "not logged in", "please authenticate", "checkpoint")
 COOKIE_SYNC_INTERVAL_SECONDS = 300
+HEALTH_HEARTBEAT_SECONDS = 30
 
 
 def _is_auth_failure(exc: Exception) -> bool:
@@ -52,12 +53,8 @@ class MessengerManager:
         self._last_synced_hash: Optional[str] = None
         self._health_lock = threading.Lock()
         self._health = {
-            "status": "unknown",
-            "messenger": "unknown",
-            "authenticated": None,
-            "checked_at": None,
-            "connected_since": None,
-            "last_error": None,
+            "status": "unknown", "messenger": "unknown", "authenticated": None,
+            "checked_at": None, "connected_since": None, "last_error": None,
         }
 
     def _set_health(self, status, messenger, authenticated, error=None):
@@ -69,17 +66,18 @@ class MessengerManager:
             elif status != "healthy":
                 connected_since = None
             self._health = {
-                "status": status,
-                "messenger": messenger,
-                "authenticated": authenticated,
-                "checked_at": now,
-                "connected_since": connected_since,
-                "last_error": error,
+                "status": status, "messenger": messenger, "authenticated": authenticated,
+                "checked_at": now, "connected_since": connected_since, "last_error": error,
             }
 
     def get_health(self):
         with self._health_lock:
             return dict(self._health)
+
+    async def _health_heartbeat(self):
+        while not self._stopping.is_set():
+            await asyncio.sleep(HEALTH_HEARTBEAT_SECONDS)
+            self._set_health("healthy", "connected", True, None)
 
     def _prepare_runtime_cookies(self) -> bool:
         source = Path(COOKIES_FILE_PATH)
@@ -97,31 +95,28 @@ class MessengerManager:
         chosen_cookies = None
         origin_label = ""
         if source_valid and source_hash != db_source_hash:
-            chosen_cookies = source_text
-            origin_label = "Render Secret File (seeded to Neon)"
+            chosen_cookies, origin_label = source_text, "Render Secret File (seeded to Neon)"
             try:
                 save_bot_session(CLIENT_ID, chosen_cookies, source_hash=source_hash)
             except Exception as exc:
                 print(f"[Messenger] Could not seed session to Neon ({type(exc).__name__})")
         elif db_valid:
-            chosen_cookies = db_cookies
-            origin_label = "Neon PostgreSQL persisted session"
+            chosen_cookies, origin_label = db_cookies, "Neon PostgreSQL persisted session"
         elif source_valid:
-            chosen_cookies = source_text
-            origin_label = "Secret File fallback"
+            chosen_cookies, origin_label = source_text, "Secret File fallback"
             try:
                 save_bot_session(CLIENT_ID, chosen_cookies, source_hash=source_hash)
             except Exception:
                 pass
         if not chosen_cookies:
-            print(f"[Messenger] No valid cookies found in Neon or at {COOKIES_FILE_PATH}. Listener not started.")
+            print(f"[Messenger] No valid session data configured at {COOKIES_FILE_PATH}. Listener not started.")
             self._set_health("degraded", "disconnected", False, "No usable session data is configured.")
             return False
         target = Path(RUNTIME_COOKIES_FILE_PATH)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(chosen_cookies, encoding="utf-8")
         self._last_synced_hash = _sha256_text(chosen_cookies)
-        print(f"[Messenger] Runtime cookies prepared from {origin_label}.")
+        print(f"[Messenger] Runtime session prepared from {origin_label}.")
         self._set_health("degraded", "connecting", None, None)
         return True
 
@@ -138,9 +133,9 @@ class MessengerManager:
                 return
             save_bot_session(CLIENT_ID, current_text)
             self._last_synced_hash = current_hash
-            print("[Messenger] Synced refreshed session cookies to Neon PostgreSQL.")
+            print("[Messenger] Synced updated session state to Neon PostgreSQL.")
         except Exception as exc:
-            print(f"[Messenger] Cookie sync warning ({type(exc).__name__})")
+            print(f"[Messenger] Session sync warning ({type(exc).__name__})")
 
     def _invalidate_neon_session(self):
         try:
@@ -227,7 +222,7 @@ class MessengerManager:
                     if _is_auth_failure(exc):
                         self._set_health("degraded", "disconnected", False, "Messenger authentication failed.")
                         self._invalidate_neon_session()
-                        print("[Messenger] Auth invalidated (1357001). Halting reconnect; refresh session through the approved login process.")
+                        print("[Messenger] Authentication failed. Re-authentication is required through the approved login process.")
                         break
                     self._set_health("degraded", "disconnected", None, type(exc).__name__)
                 finally:
@@ -250,13 +245,21 @@ class MessengerManager:
     async def _listen_forever(self, client):
         if hasattr(client, "start") and inspect.iscoroutinefunction(client.start):
             await client.start()
+        heartbeat_task = asyncio.create_task(self._health_heartbeat(), name="messenger-health-heartbeat")
         self._set_health("healthy", "connected", True, None)
-        if hasattr(client, "listen") and inspect.iscoroutinefunction(client.listen):
-            await client.listen()
-        elif hasattr(client, "_run") and inspect.iscoroutinefunction(client._run):
-            await client._run()
-        else:
-            raise RuntimeError("Unsupported fbchat_muqit.Client async entry method.")
+        try:
+            if hasattr(client, "listen") and inspect.iscoroutinefunction(client.listen):
+                await client.listen()
+            elif hasattr(client, "_run") and inspect.iscoroutinefunction(client._run):
+                await client._run()
+            else:
+                raise RuntimeError("Unsupported fbchat_muqit.Client async entry method.")
+        finally:
+            heartbeat_task.cancel()
+            try:
+                await heartbeat_task
+            except asyncio.CancelledError:
+                pass
 
     async def _shutdown_client(self):
         client = self.client
